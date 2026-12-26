@@ -1,0 +1,25 @@
+# Despliegue detrás de Traefik con HTTPS (red externa "coolify")
+services:
+  marcador-voley:
+    build: .
+    container_name: marcador-voley
+    restart: unless-stopped
+    environment:
+      PASSWORD: ${PASSWORD:?Define PASSWORD en el fichero .env}
+    volumes:
+      - ./data:/app/data
+    networks: [coolify]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - traefik.http.routers.marcador-voley-http.entrypoints=http
+      - traefik.http.routers.marcador-voley-http.rule=Host(`${DOMINIO:?Define DOMINIO en el fichero .env}`)
+      - traefik.http.routers.marcador-voley-http.middlewares=redirect-to-https
+      - traefik.http.routers.marcador-voley.entrypoints=https
+      - traefik.http.routers.marcador-voley.rule=Host(`${DOMINIO:?Define DOMINIO en el fichero .env}`)
+      - traefik.http.routers.marcador-voley.tls=true
+      - traefik.http.routers.marcador-voley.tls.certresolver=letsencrypt
+      - traefik.http.services.marcador-voley.loadbalancer.server.port=3000
+networks:
+  coolify:
+    external: true

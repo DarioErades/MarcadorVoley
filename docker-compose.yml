@@ -1,0 +1,11 @@
+services:
+  marcador-voley:
+    build: .
+    container_name: marcador-voley
+    restart: unless-stopped
+    environment:
+      PASSWORD: ${PASSWORD:?Define PASSWORD en el fichero .env}
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "3000:3000"
