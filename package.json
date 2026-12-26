@@ -1,0 +1,12 @@
+{
+  "name": "marcador-voley",
+  "version": "1.0.0",
+  "description": "Marcador de voleibol en directo para OBS y Streamlabs, controlado desde el móvil",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js"
+  },
+  "engines": { "node": ">=18" }
+}
