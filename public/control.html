@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a0e1a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Control del partido</title>
+<script src="/comun.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #0a0e1a; --panel: #121829; --panel2: #1a2238; --borde: #26304a; --texto: #e7ecf5; --suave: #8a96b3; --acento: #facc15; --ok: #22c55e; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--texto); font: 15px/1.3 Inter, system-ui, sans-serif; user-select: none; -webkit-user-select: none;
+    display: flex; flex-direction: column; height: 100dvh; overflow: hidden;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  button { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--borde); background: var(--panel2); border-radius: 12px; font-weight: 700;
+    touch-action: manipulation; transition: transform .08s, filter .15s; min-width: 0; }
+  button:active { transform: scale(.96); filter: brightness(1.25); }
+  button:disabled { opacity: .35; }
+
+  header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; flex: none; }
+  header a { color: var(--suave); text-decoration: none; font-size: 22px; padding: 2px 8px; }
+  header h1 { flex: 1; margin: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  header button { padding: 7px 10px; font-size: 12px; white-space: nowrap; }
+  .badge { font-size: 10px; font-weight: 800; letter-spacing: .08em; padding: 5px 8px; border-radius: 99px; background: var(--ok); color: #04210f; white-space: nowrap; }
+
+  .app { flex: 1; min-height: 0; display: grid; gap: 8px; padding: 0 8px 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "prev prev" "a b" "gen gen"; }
+  .prevbox { grid-area: prev; display: grid; gap: 6px; }
+  .prev { height: 74px; border-radius: 10px; overflow: hidden; background: repeating-conic-gradient(#1a2032 0 25%, #141a29 0 50%) 0 0/16px 16px; }
+  .prev iframe { width: 100%; height: 100%; border: 0; pointer-events: none; display: block; }
+  .info { display: flex; justify-content: center; gap: 6px; align-items: center; flex-wrap: wrap; color: var(--suave); font-weight: 600; font-size: 13px; }
+  .info .set { color: var(--acento); font-size: 15px; font-weight: 800; letter-spacing: .04em; }
+  .info .parcial { background: var(--panel); padding: 2px 8px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+  .final { color: var(--acento); font-weight: 800; }
+
+  .eq { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+  #eqA { grid-area: a; } #eqB { grid-area: b; }
+  .cab { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 14px; min-width: 0; }
+  .cab img { width: 24px; height: 24px; object-fit: contain; background: #fff; border-radius: 50%; padding: 2px; flex: none; }
+  .cab span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .cab b { font-size: 12px; background: var(--panel2); padding: 3px 8px; border-radius: 99px; white-space: nowrap; flex: none; }
+  .mas { flex: 1; min-height: 0; border: 0; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: 0 5px 0 rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.2); position: relative; overflow: hidden; }
+  .mas:active { box-shadow: 0 1px 0 rgba(0,0,0,.4); transform: translateY(4px); }
+  .mas .n { font-size: clamp(56px, min(22vw, 16vh), 150px); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+  .mas .l { font-size: 13px; font-weight: 800; opacity: .8; letter-spacing: .08em; margin-top: 4px; }
+  .mas .tag { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); background: var(--acento); color: #111; font-size: 11px; font-weight: 900; letter-spacing: .06em; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
+  .mas .bola { position: absolute; top: 8px; right: 10px; font-size: 20px; }
+  .sec { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; flex: none; }
+  .sec button { height: 50px; font-size: 13px; display: grid; place-items: center; line-height: 1.05; padding: 0 2px; }
+  .sec button.on { border-color: var(--acento); color: var(--acento); background: rgba(250,204,21,.12); }
+  .sec small { display: block; font-size: 10px; color: var(--suave); font-weight: 600; }
+  .general { grid-area: gen; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .dsbar { background: var(--acento); color: #111; border: 0; min-height: 52px; font-size: 15px; font-weight: 900; padding: 6px 10px; box-shadow: 0 4px 0 rgba(0,0,0,.4); }
+  .dsbar small { display: block; font-size: 11px; font-weight: 700; opacity: .75; }
+  .dsaj { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .dsaj[hidden] { display: none; }
+  .dsaj button { height: 40px; font-size: 14px; }
+  #btnDescanso.on { border-color: var(--acento); color: var(--acento); background: rgba(250,204,21,.12); }
+  .general button { height: 50px; font-size: 12px; display: grid; place-items: center; line-height: 1.1; padding: 0 2px; }
+  .general button span { font-size: 18px; }
+  .general .deshacer { background: #2b3557; }
+
+  /* Horizontal: equipos a los lados, centro con vista previa y botones */
+  @media (orientation: landscape) {
+    header { padding: 4px 10px; }
+    .app { grid-template-columns: minmax(0, 1fr) minmax(190px, 34%) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+      grid-template-areas: "a prev b" "a gen b"; }
+    .prev { height: auto; aspect-ratio: 3.2; }
+    .general { grid-template-columns: 1fr 1fr; align-content: end; }
+    .general button { height: auto; min-height: 44px; }
+    .general .deshacer { grid-column: 1 / -1; min-height: 64px; font-size: 15px; }
+    .mas .n { font-size: clamp(56px, 30vh, 170px); }
+    .sec button { height: 46px; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    header { display: none; }
+    .prev { max-height: 90px; }
+    body.pantalla .app, .app { padding-top: 8px; }
+    .centro-cab { display: flex !important; }
+  }
+  /* En horizontal, mientras sale la pantalla de sponsors, la vista previa deja sitio a la barra y a los botones de tiempo */
+  @media (orientation: landscape) and (max-height: 560px) {
+    body.endescanso .prev, body.endescanso .info { display: none; }
+  }
+  .centro-cab { display: none; gap: 6px; align-items: center; }
+  .centro-cab a { color: var(--suave); text-decoration: none; font-size: 20px; padding: 0 6px; }
+  .centro-cab span { flex: 1; font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .centro-cab button { padding: 6px 9px; font-size: 12px; }
+  .conexion { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); background: #b91c1c; color: #fff; padding: 6px 14px; border-radius: 99px; font-weight: 700; font-size: 13px; z-index: 9; }
+</style>
+</head>
+<body>
+<div class="conexion" id="conexion" hidden>Reconectando…</div>
+<header>
+  <a href="/" title="Volver al panel">←</a>
+  <h1 class="nombre">Control</h1>
+  <span class="estadoActivo"></span>
+  <button class="btnPantalla" title="Pantalla completa"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+</header>
+<div class="app">
+  <section class="eq" id="eqA"></section>
+  <div class="prevbox">
+    <div class="centro-cab"><a href="/">←</a><span class="nombre"></span><span class="estadoActivo"></span><button class="btnPantalla" title="Pantalla completa"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+    <div class="prev"><iframe id="iframe"></iframe></div>
+    <div class="info" id="info"></div>
+    <button class="dsbar" id="dsBar" data-t="finDescanso" hidden></button>
+    <div class="dsaj" id="dsAj" hidden>
+      <button data-t="ajustarDescanso" data-s="-30">−30s</button><button data-t="ajustarDescanso" data-s="-10">−10s</button>
+      <button data-t="ajustarDescanso" data-s="10">+10s</button><button data-t="ajustarDescanso" data-s="30">+30s</button>
+    </div>
+  </div>
+  <section class="eq" id="eqB"></section>
+  <div class="general">
+    <button class="deshacer" data-t="deshacer"><span>↶</span>Deshacer</button>
+    <button data-t="lados"><span>⇄</span>Lados</button>
+    <button data-t="visible" id="btnVisible"><span>👁</span>Ocultar</button>
+    <button data-t="descanso" id="btnDescanso"><span>📺</span>Sponsors</button>
+    <button data-t="reiniciar"><span>⟲</span>Reiniciar</button>
+  </div>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+const id = idMarcador();
+let est, cfg, orden = [0, 1], desfase = 0;
+const restante = (d) => (d.fin ? d.fin - (Date.now() + desfase) : Infinity);
+const descansoActivo = () => est?.descanso && restante(est.descanso) > 0;
+function relojDescanso() {
+  const bar = $('#dsBar'), act = descansoActivo();
+  bar.hidden = !act;
+  $('#dsAj').hidden = !act;
+  document.body.classList.toggle('endescanso', !!act);
+  $('#btnDescanso').classList.toggle('on', !!act);
+  if (!act) return;
+  const d = est.descanso, nombres = { tiempo: 'Tiempo muerto', set: 'Fin de set', final: 'Final del partido', manual: 'Sponsors' };
+  const ms = restante(d);
+  const msCuenta = d.cuenta ? d.cuenta - (Date.now() + desfase) : ms, seg = Math.ceil(Math.max(0, msCuenta) / 1000);
+  const t = !isFinite(ms) ? '' : msCuenta > 0 ? ` · ${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, '0')}` : ` · 0:00 (se quita en ${Math.ceil(ms / 1000)} s)`;
+  bar.innerHTML = `✕ VOLVER AL MARCADOR<small>Pantalla completa: ${nombres[d.tipo]}${t}</small>`;
+}
+setInterval(relojDescanso, 250);
+
+$('#iframe').src = `/m/${id}?ajustar`;
+
+// Pantalla completa + girar a horizontal + no apagar la pantalla
+const pantalla = document.documentElement;
+async function alternarPantalla() {
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else {
+      await (pantalla.requestFullscreen || pantalla.webkitRequestFullscreen).call(pantalla, { navigationUI: 'hide' });
+      await screen.orientation?.lock?.('landscape').catch(() => {});
+    }
+  } catch {
+    alert('Tu navegador no permite pantalla completa aquí. En iPhone: Compartir → "Añadir a pantalla de inicio" y ábrelo desde el icono.');
+  }
+}
+$$('.btnPantalla').forEach((b) => b.addEventListener('click', alternarPantalla));
+let bloqueo;
+const mantenerEncendida = async () => { try { bloqueo = await navigator.wakeLock?.request('screen'); } catch {} };
+mantenerEncendida();
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && mantenerEncendida());
+
+async function accion(tipo, equipo, segundos) {
+  if (tipo === 'descanso' && descansoActivo()) tipo = 'finDescanso';
+  if (tipo === 'reiniciar' && !confirm('¿Reiniciar el partido a 0? (se puede deshacer)')) return;
+  navigator.vibrate?.(tipo === 'punto' ? 30 : 12);
+  const r = await fetch(`/api/marcadores/${id}/accion`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo, equipo, segundos }) });
+  if (r.status === 401) return (location.href = '/?next=' + location.pathname);
+  if (r.ok) { est = await r.json(); pintar(); relojDescanso(); }
+}
+
+function pintar() {
+  const c = mezclar(DEFECTO, cfg);
+  orden = est.lados ? [1, 0] : [0, 1];
+  const g = est.sets.reduce((g, [a, b]) => (a > b ? g[0]++ : g[1]++, g), [0, 0]);
+  const necesita = Math.ceil(c.reglas.mejorDe / 2);
+  const tie = est.sets.length === c.reglas.mejorDe - 1;
+  const obj = tie ? c.reglas.puntosTie : c.reglas.puntosSet;
+  const tag = (i) => {
+    const p = est.puntos;
+    if (est.terminado || !(p[i] >= obj - 1 && p[i] > p[1 - i])) return '';
+    return `<span class="tag">${g[i] === necesita - 1 ? 'MATCH POINT' : 'SET POINT'}</span>`;
+  };
+  $('#info').innerHTML = est.terminado
+    ? `<span class="final">🏆 Gana ${esc(c.equipos[g[0] > g[1] ? 0 : 1].nombre)} ${Math.max(...g)}-${Math.min(...g)}</span>`
+    : `<span class="set">SET ${est.sets.length + 1}${tie ? ' · TIE-BREAK' : ''}</span><span>a ${obj}</span>`;
+  $('#info').innerHTML += est.sets.map((s) => `<span class="parcial">${s[orden[0]]}-${s[orden[1]]}</span>`).join('');
+  [$('#eqA'), $('#eqB')].forEach((el, k) => {
+    const i = orden[k], q = c.equipos[i];
+    el.innerHTML = `
+      <div class="cab">${q.logo ? `<img src="${q.logo}">` : ''}<span>${esc(q.nombre)}</span><b>Sets ${g[i]}</b></div>
+      <button class="mas" style="background:${q.color};color:${q.texto}" data-t="punto" data-e="${i}" ${est.terminado ? 'disabled' : ''}>
+        ${tag(i)}${est.saque === i ? '<span class="bola">🏐</span>' : ''}
+        <span class="n">${est.puntos[i]}</span><span class="l">+1 PUNTO</span></button>
+      <div class="sec">
+        <button data-t="restar" data-e="${i}">−1</button>
+        <button class="${est.saque === i ? 'on' : ''}" data-t="saque" data-e="${i}">🏐<small>Saque</small></button>
+        <button data-t="tiempo" data-e="${i}">⏱<small>Tiempo ${est.tiempos[i]}/2</small></button>
+      </div>`;
+  });
+  $('#btnVisible').innerHTML = est.visible ? '<span>👁</span>Ocultar' : '<span>👁</span>Mostrar';
+  $('#btnVisible').style.borderColor = est.visible ? '' : 'var(--acento)';
+}
+
+document.body.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-t]');
+  if (b && !b.disabled) accion(b.dataset.t, b.dataset.e === undefined ? undefined : +b.dataset.e, b.dataset.s && +b.dataset.s);
+});
+document.addEventListener('keydown', (e) => {
+  if (!est || e.repeat) return;
+  const k = e.key.toLowerCase();
+  if (k === 'a' || k === 'arrowleft') accion('punto', orden[0]);
+  else if (k === 'l' || k === 'arrowright') accion('punto', orden[1]);
+  else if (k === 'z') accion('deshacer');
+});
+
+async function estadoActivo() {
+  const r = await fetch('/api/marcadores');
+  if (r.status === 401) return (location.href = '/?next=' + location.pathname);
+  const d = await r.json();
+  const m = d.marcadores.find((x) => x.id === id);
+  if (m) { $$('.nombre').forEach((n) => (n.textContent = m.nombre)); document.title = 'Control · ' + m.nombre; }
+  $$('.estadoActivo').forEach((s) => (s.innerHTML = d.activo === id ? '<span class="badge">EN EMISIÓN</span>' : '<button class="activar">Activar</button>'));
+  $$('.activar').forEach((b) => b.addEventListener('click', async () => { await fetch(`/api/marcadores/${id}/activar`, { method: 'POST' }); estadoActivo(); }));
+}
+
+function conectar() {
+  const es = new EventSource(`/api/marcadores/${id}/stream`);
+  es.onopen = () => ($('#conexion').hidden = true);
+  es.onmessage = (e) => { const d = JSON.parse(e.data); comprobarVersion(d.version); if (d.ahora) desfase = d.ahora - Date.now(); cfg = d.config; est = d.estado; pintar(); relojDescanso(); };
+  es.onerror = () => { $('#conexion').hidden = false; es.close(); setTimeout(conectar, 1500); };
+}
+estadoActivo();
+conectar();
+</script>
+</body>
+</html>
