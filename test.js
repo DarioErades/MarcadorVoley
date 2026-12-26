@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { aplicar, estadoInicial, setsGanados } = require('./server');
+const { aplicar, estadoInicial, setsGanados, sincronizar, partidoValido } = require('./server');
 
 const reglas = { puntosSet: 25, puntosTie: 15, mejorDe: 3 };
 const hist = [];
@@ -86,4 +86,59 @@ console.log('ok');
   assert.strictEqual(d.jugadasSets[0].length, 28);
   assert.deepStrictEqual(d.jugadas, []);
   console.log('jugadas ok');
+}
+
+// Marcador llevado por la app de estadísticas: manda el partido entero cada vez
+{
+  const h = [];
+  let d = estadoInicial();
+  const manda = (puntos, sets = [], mas = {}) => (d = sincronizar(d, { puntos, sets, saque: 0, tiempos: [0, 0], ...mas }, reglas, h, {}));
+
+  manda([1, 0]); manda([1, 1], [], { saque: 1 });
+  assert.deepStrictEqual(d.jugadas, [0, 1]);
+  assert.strictEqual(manda([1, 1], [], { saque: 1 }), d, 'repetir el mismo envío no cambia nada');
+
+  // tiempo muerto: sale el descanso, se quita con el punto y no vuelve al repetir
+  manda([1, 1], [], { tiempos: [0, 1], tiempoEnCurso: 1 });
+  assert.strictEqual(d.descanso.tipo, 'tiempo');
+  assert.strictEqual(d.evento.equipo, 1);
+  manda([1, 1], [], { tiempos: [0, 0] });
+  assert.strictEqual(d.descanso, null, 'tiempo deshecho');
+  manda([2, 1], [], { tiempos: [0, 1], tiempoEnCurso: null });
+  assert.strictEqual(d.descanso, null, 'tiempo que ya pasó (se recuperó la conexión tarde)');
+  manda([2, 1], [], { tiempos: undefined });
+  assert.deepStrictEqual(d.tiempos, [0, 1], 'sin tiempos en el envío se respetan los del marcador');
+
+  // el set se cierra con el último punto y la confirmación posterior de la app no repite el aviso
+  manda([24, 20], [], { tiempos: [2, 1] });
+  manda([25, 20], [], { tiempos: [2, 1] });
+  assert.deepStrictEqual([d.sets, d.puntos, d.tiempos], [[[25, 20]], [0, 0], [0, 0]]);
+  assert.strictEqual(d.descanso.tipo, 'set');
+  assert.strictEqual(d.jugadasSets[0].length, 45);
+  const { evento, descanso } = d;
+  manda([0, 0], [[25, 20]], { saque: 1 });
+  assert.deepStrictEqual([d.evento, d.descanso], [evento, descanso]);
+
+  // deshacer el último punto reabre el set
+  manda([24, 20], [], { tiempos: [2, 1] });
+  assert.deepStrictEqual([d.sets, d.puntos, d.tiempos, d.descanso], [[], [24, 20], [2, 1], null]);
+  assert.strictEqual(d.jugadas.length, 44);
+  assert.deepStrictEqual(d.jugadasSets, []);
+
+  // vincular a mitad de partido no lanza la pantalla de fin de set
+  d = estadoInicial();
+  manda([10, 8], [[25, 20]]);
+  assert.strictEqual(d.descanso, null);
+  manda([0, 0], [[25, 20], [25, 10]]);
+  assert.ok(d.terminado);
+  assert.strictEqual(d.evento.tipo, 'partido');
+  assert.strictEqual(d.descanso.tipo, 'final');
+  manda([24, 10], [[25, 20]]);
+  assert.ok(!d.terminado, 'se puede deshacer el final');
+
+  const bueno = { puntos: [3, 2], sets: [[25, 20]] };
+  assert.ok(partidoValido(bueno));
+  for (const malo of [null, {}, { puntos: [1, 2] }, { ...bueno, puntos: ['3', 2] }, { ...bueno, puntos: [-1, 0] }, { ...bueno, sets: [[25, 25]] },
+    { ...bueno, saque: 2 }, { ...bueno, tiempos: [1] }, { ...bueno, reglas: { mejorDe: 4 } }]) assert.ok(!partidoValido(malo), JSON.stringify(malo));
+  console.log('sincronizar ok');
 }

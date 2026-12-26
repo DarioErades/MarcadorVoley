@@ -23,6 +23,25 @@ const estadoInicial = () => ({
 
 const EXTRA_TIEMPO = 8000;
 const setsGanados = (sets) => sets.reduce((g, [a, b]) => (a > b ? g[0]++ : g[1]++, g), [0, 0]);
+const setCerrado = ([a, b], jugados, reglas) =>
+  Math.max(a, b) >= (jugados === reglas.mejorDe - 1 ? reglas.puntosTie : reglas.puntosSet) && Math.abs(a - b) >= 2;
+const partidoGanado = (sets, reglas) => Math.max(...setsGanados(sets)) >= Math.ceil(reglas.mejorDe / 2);
+// cuenta = cuando la cuenta atrás llega a 0:00; fin = cuando se quita (tiempos muertos: 8 s más con el 0:00 parpadeando)
+const extra = (t) => (t === 'tiempo' ? EXTRA_TIEMPO : 0);
+const crearDescanso = (t, equipo, seg, id) => {
+  const cuenta = seg ? id + seg * 1000 : null;
+  return { tipo: t, equipo, cuenta, fin: cuenta && cuenta + extra(t), id };
+};
+// Evento y pantalla de descanso al pedir un tiempo o cerrar un set
+function anunciar(n, tipo, equipo, ds, id) {
+  const [cuando, t, seg] = { tiempo: ['enTiempos', 'tiempo', ds.durTiempo ?? 40], set: ['enSets', 'set', ds.durSet ?? 120], partido: ['enFinal', 'final', 0] }[tipo];
+  n.evento = { tipo, equipo, id };
+  if (ds.activo !== false && ds[cuando] !== false) n.descanso = crearDescanso(t, equipo, seg, id);
+}
+const guardarHistorial = (hist, previo) => {
+  hist.push(JSON.parse(previo));
+  if (hist.length > 300) hist.shift();
+};
 
 // ds = config.descanso: cuándo sale la pantalla completa de sponsors y cuánto dura
 function aplicar(est, accion, reglas, hist, ds = {}) {
@@ -31,34 +50,20 @@ function aplicar(est, accion, reglas, hist, ds = {}) {
   const previo = JSON.stringify(est);
   const n = JSON.parse(previo);
   const id = Date.now();
-  const auto = ds.activo !== false;
-  // cuenta = cuando la cuenta atrás llega a 0:00; fin = cuando se quita (tiempos muertos: 8 s más con el 0:00 parpadeando)
-  const extra = (t) => (t === 'tiempo' ? EXTRA_TIEMPO : 0);
-  const descanso = (t, seg) => {
-    const cuenta = seg ? id + seg * 1000 : null;
-    return { tipo: t, equipo: e, cuenta, fin: cuenta && cuenta + extra(t), id };
-  };
   if (tipo === 'punto') {
     if (n.terminado) return est;
     n.descanso = null;
     n.puntos[e]++;
     n.jugadas = [...(n.jugadas || []), e];
     n.saque = e;
-    const tie = n.sets.length === reglas.mejorDe - 1;
-    const obj = tie ? reglas.puntosTie : reglas.puntosSet;
-    if (n.puntos[e] >= obj && n.puntos[e] - n.puntos[1 - e] >= 2) {
+    if (setCerrado(n.puntos, n.sets.length, reglas)) {
       n.sets.push([...n.puntos]);
       n.jugadasSets = [...(n.jugadasSets || []), n.jugadas];
       n.jugadas = [];
       n.puntos = [0, 0];
       n.tiempos = [0, 0];
-      n.evento = { tipo: 'set', equipo: e, id };
-      if (auto && ds.enSets !== false) n.descanso = descanso('set', ds.durSet ?? 120);
-      if (setsGanados(n.sets)[e] === Math.ceil(reglas.mejorDe / 2)) {
-        n.terminado = true;
-        n.evento = { tipo: 'partido', equipo: e, id };
-        n.descanso = auto && ds.enFinal !== false ? descanso('final', 0) : null;
-      }
+      n.terminado = partidoGanado(n.sets, reglas);
+      anunciar(n, n.terminado ? 'partido' : 'set', e, ds, id);
     }
   } else if (tipo === 'restar') {
     if (!n.puntos[e]) return est;
@@ -68,9 +73,8 @@ function aplicar(est, accion, reglas, hist, ds = {}) {
   } else if (tipo === 'saque') n.saque = e;
   else if (tipo === 'tiempo') {
     n.tiempos[e]++;
-    n.evento = { tipo: 'tiempo', equipo: e, id };
-    if (auto && ds.enTiempos !== false) n.descanso = descanso('tiempo', ds.durTiempo ?? 40);
-  } else if (tipo === 'descanso') n.descanso = descanso('manual', 0);
+    anunciar(n, 'tiempo', e, ds, id);
+  } else if (tipo === 'descanso') n.descanso = crearDescanso('manual', e, 0, id);
   else if (tipo === 'ajustarDescanso') {
     // Sumar o restar segundos al tiempo que queda (sin límite → empieza a contar desde ahora)
     const seg = Number(accion.segundos);
@@ -85,8 +89,60 @@ function aplicar(est, accion, reglas, hist, ds = {}) {
   else if (tipo === 'lados') n.lados = !n.lados;
   else if (tipo === 'reiniciar') Object.assign(n, estadoInicial(), { visible: n.visible });
   else return est;
-  hist.push(JSON.parse(previo));
-  if (hist.length > 300) hist.shift();
+  guardarHistorial(hist, previo);
+  return n;
+}
+
+// ---------- Marcador llevado por la app de estadísticas ----------
+// La app manda el partido entero, no acciones: así deshacer, corregir o recuperar la conexión no lo descuadra.
+const parValido = (p, max) => Array.isArray(p) && p.length === 2 && p.every((v) => Number.isInteger(v) && v >= 0 && v <= max);
+const equipoONada = (v) => v == null || v === 0 || v === 1;
+const reglasValidas = (r) => r && typeof r === 'object' && [1, 3, 5].includes(r.mejorDe ?? 5)
+  && [r.puntosSet ?? 25, r.puntosTie ?? 15].every((v) => Number.isInteger(v) && v >= 1 && v <= 99);
+const partidoValido = (x) => !!x && parValido(x.puntos, 99) && Array.isArray(x.sets) && x.sets.length <= 9
+  && x.sets.every((s) => parValido(s, 99) && s[0] !== s[1]) && (x.tiempos == null || parValido(x.tiempos, 9))
+  && equipoONada(x.saque) && equipoONada(x.tiempoEnCurso) && (x.reglas == null || reglasValidas(x.reglas));
+
+// Ajusta la secuencia de puntos a un marcador. Si faltan varios de golpe no se sabe su orden: el último, para quien saca.
+function cuadrarJugadas(seq, puntos, ultimo) {
+  const j = [...(seq || [])];
+  const falta = [0, 1].map((e) => puntos[e] - j.filter((x) => x === e).length);
+  for (const e of [0, 1]) for (; falta[e] < 0; falta[e]++) j.splice(j.lastIndexOf(e), 1);
+  for (const e of ultimo === 0 ? [1, 0] : [0, 1]) for (; falta[e] > 0; falta[e]--) j.push(e);
+  return j;
+}
+
+function sincronizar(est, partido, reglas, hist, ds = {}) {
+  const previo = JSON.stringify(est);
+  const n = JSON.parse(previo);
+  const id = Date.now();
+  n.sets = partido.sets.map((s) => [...s]);
+  n.puntos = [...partido.puntos];
+  if (partido.saque !== undefined) n.saque = partido.saque;
+  const cambiaSet = () => n.sets.length !== est.sets.length;
+  n.tiempos = partido.tiempos ? [...partido.tiempos] : cambiaSet() ? [0, 0] : n.tiempos;
+  // La app espera a que alguien confirme el fin de set; en la emisión se cierra con el último punto
+  if (setCerrado(n.puntos, n.sets.length, reglas)) {
+    n.sets.push(n.puntos);
+    n.puntos = [0, 0];
+    n.tiempos = [0, 0];
+  }
+  const aCero = !n.puntos[0] && !n.puntos[1];
+  n.terminado = aCero && partidoGanado(n.sets, reglas);
+  const antes = [...(est.jugadasSets || [])];
+  antes[est.sets.length] = est.jugadas;
+  n.jugadasSets = n.sets.map((s, i) => cuadrarJugadas(antes[i], s, s[0] > s[1] ? 0 : 1));
+  n.jugadas = cuadrarJugadas(antes[n.sets.length], n.puntos, n.saque);
+
+  const mueve = String(n.puntos) !== String(est.puntos) || String(n.sets) !== String(est.sets);
+  const t = partido.tiempoEnCurso;
+  if (mueve || (n.descanso?.tipo === 'tiempo' && n.tiempos[n.descanso.equipo] < est.tiempos[n.descanso.equipo])) n.descanso = null;
+  if (n.sets.length > est.sets.length && aCero) {
+    const [a, b] = n.sets[n.sets.length - 1];
+    anunciar(n, n.terminado ? 'partido' : 'set', a > b ? 0 : 1, ds, id);
+  } else if (t != null && !cambiaSet() && n.tiempos[t] > est.tiempos[t]) anunciar(n, 'tiempo', t, ds, id);
+  if (JSON.stringify(n) === previo) return est;
+  guardarHistorial(hist, previo);
   return n;
 }
 
@@ -112,9 +168,21 @@ const ficheroSecreto = path.join(DIR_DATOS, 'secreto');
 if (!fs.existsSync(ficheroSecreto)) fs.writeFileSync(ficheroSecreto, crypto.randomBytes(32).toString('hex'));
 const TOKEN = crypto.createHmac('sha256', fs.readFileSync(ficheroSecreto, 'utf8')).update(CLAVE).digest('hex');
 
+// Código que se escribe en la app de estadísticas. Solo permite ver la lista de marcadores y llevar su resultado.
+const FICHERO_VINCULO = path.join(DIR_DATOS, 'vinculo.json');
+const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sin las que se confunden (I, L, O, 0, 1)
+let codigoVinculo = fs.existsSync(FICHERO_VINCULO) ? JSON.parse(fs.readFileSync(FICHERO_VINCULO, 'utf8')).codigo : null;
+function nuevoCodigo() {
+  codigoVinculo = Array.from({ length: 10 }, () => LETRAS[crypto.randomInt(LETRAS.length)]).join('');
+  fs.writeFileSync(FICHERO_VINCULO, JSON.stringify({ codigo: codigoVinculo }), { mode: 0o600 });
+}
+const huella = (t) => crypto.createHash('sha256').update(String(t)).digest();
+const vinculado = (req) => !!codigoVinculo && crypto.timingSafeEqual(huella(codigoVinculo),
+  huella((req.headers.authorization || '').replace(/^Bearer /i, '').toUpperCase().replace(/[^A-Z0-9]/g, '')));
+
 // ---------- Tiempo real (SSE) ----------
 const oyentes = {};
-const paquete = (m) => `data: ${JSON.stringify(m ? { id: m.id, config: m.config, estado: m.estado, ahora: Date.now(), patrocinadores: patros, version: VERSION } : { vacio: true, version: VERSION })}\n\n`;
+const paquete = (m) => `data: ${JSON.stringify(m ? { id: m.id, config: m.config, estado: m.estado, vinculo: m.vinculo, ahora: Date.now(), patrocinadores: patros, version: VERSION } : { vacio: true, version: VERSION })}\n\n`;
 function emitir(id) {
   const datos = paquete(db[id]);
   for (const res of oyentes[id] || []) res.write(datos);
@@ -178,9 +246,7 @@ async function manejar(req, res) {
 
   if (p === '/api/login' && req.method === 'POST') {
     const { password } = await leerCuerpo(req);
-    const a = crypto.createHash('sha256').update(String(password)).digest();
-    const b = crypto.createHash('sha256').update(CLAVE).digest();
-    if (!crypto.timingSafeEqual(a, b)) return json(res, 401, { error: 'Contraseña incorrecta' });
+    if (!crypto.timingSafeEqual(huella(password), huella(CLAVE))) return json(res, 401, { error: 'Contraseña incorrecta' });
     const seguro = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
     res.setHeader('Set-Cookie', `sesion=${TOKEN}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${seguro}`);
     return json(res, 200, { ok: true });
@@ -203,9 +269,44 @@ async function manejar(req, res) {
   }
 
   if (!p.startsWith('/api/')) return json(res, 404, { error: 'No encontrado' });
+
+  // App de estadísticas: se identifica con el código, no con la sesión, y llega desde otro origen
+  if ((m = /^\/api\/vinculo\/marcadores(?:\/([\w-]+)\/estado)?$/.exec(p))) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, PUT');
+    res.setHeader('Access-Control-Max-Age', '86400');
+    if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    if (!vinculado(req)) return json(res, 401, { error: 'Código de vinculación no válido' });
+    if (!m[1] && req.method === 'GET') {
+      return json(res, 200, { marcadores: Object.values(db).sort((a, b) => b.creado - a.creado).map(({ id, nombre, config, estado }) => ({
+        id, nombre, activo: id === activo, equipos: config.equipos.map((q) => ({ nombre: q.nombre || '', color: q.color || '' })), reglas: config.reglas,
+        estado: { puntos: estado.puntos, sets: estado.sets, terminado: estado.terminado },
+      })) });
+    }
+    if (m[1] && req.method === 'PUT') {
+      const mar = Object.hasOwn(db, m[1]) && db[m[1]];
+      if (!mar) return json(res, 404, { error: 'Ese marcador ya no existe' });
+      const partido = await leerCuerpo(req);
+      if (!partidoValido(partido)) return json(res, 400, { error: 'Datos del partido no válidos' });
+      for (const k of ['mejorDe', 'puntosSet', 'puntosTie']) if (partido.reglas?.[k] != null) mar.config.reglas[k] = partido.reglas[k];
+      mar.estado = sincronizar(mar.estado, partido, mar.config.reglas, (historiales[m[1]] ||= []), mar.config.descanso);
+      mar.vinculo = Date.now();
+      guardar();
+      emitir(m[1]);
+      const { puntos, sets, saque, tiempos, terminado } = mar.estado;
+      return json(res, 200, { ok: true, estado: { puntos, sets, saque, tiempos, terminado } });
+    }
+    return json(res, 405, { error: 'Método no permitido' });
+  }
+
   if (p === '/api/sesion') return json(res, 200, { ok: autenticado(req) });
   if (!autenticado(req)) return json(res, 401, { error: 'No autorizado' });
 
+  if (p === '/api/vinculo/codigo' && ['GET', 'POST'].includes(req.method)) {
+    if (!codigoVinculo || req.method === 'POST') nuevoCodigo(); // POST lo cambia y deja fuera a las apps vinculadas
+    return json(res, 200, { codigo: codigoVinculo });
+  }
   if (p === '/api/emision' && req.method === 'GET') return json(res, 200, emision.estado());
   if (p === '/api/emision/empezar' && req.method === 'POST') return json(res, 200, await emision.empezar(await leerCuerpo(req)));
   if (p === '/api/emision/parar' && req.method === 'POST') { await emision.parar(); return json(res, 200, { ok: true }); }
@@ -315,4 +416,4 @@ if (require.main === module) {
     .listen(PUERTO, () => console.log(`Marcador en http://localhost:${PUERTO}`));
 }
 
-module.exports = { aplicar, estadoInicial, setsGanados };
+module.exports = { aplicar, sincronizar, partidoValido, estadoInicial, setsGanados };
