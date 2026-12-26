@@ -5,6 +5,8 @@ services:
     restart: unless-stopped
     environment:
       PASSWORD: ${PASSWORD:?Define PASSWORD en el fichero .env}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     volumes:
       - ./data:/app/data
     ports:
