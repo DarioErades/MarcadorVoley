@@ -268,6 +268,8 @@
 <div id="ds" class="ds"><div class="ds-fondo"><div class="ds-bg" id="dsBg"></div><div class="ds-tinte"></div><div class="ds-patron"></div><div class="ds-vineta"></div></div><div class="ds-caja"><div class="ds-in" id="dsIn"></div></div></div>
 <div id="wrap" class="wrap oculto"><div class="esc"><div id="mar"></div><div id="banner" class="banner"></div></div></div>
 <script>
+// ?video: lo usa la página de emisión en un iframe invisible, donde Safari congela requestAnimationFrame
+if (new URLSearchParams(location.search).has('video')) window.requestAnimationFrame = (f) => setTimeout(f, 16);
 const BOLA = '<svg class="bola" viewBox="0 0 24 24" fill="none" stroke="#1e293b" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="10.2" fill="#fff"/><path d="M11.1 7.1a16.55 16.55 0 0 1 10.9 4M12 12a12.6 12.6 0 0 1-8.7 5M16.8 13.6a16.55 16.55 0 0 1-9 7.5M20.7 17a12.8 12.8 0 0 0-8.7-5 13.3 13.3 0 0 1 0-10M6.3 3.8a16.55 16.55 0 0 0 1.9 11.5"/><circle cx="12" cy="12" r="10.2"/></svg>';
 const wrap = document.getElementById('wrap');
 const mar = document.getElementById('mar');

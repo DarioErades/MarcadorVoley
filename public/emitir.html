@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0e1a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Emitir en YouTube</title>
+<script src="/comun.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #0a0e1a; --panel: #121829; --panel2: #1a2238; --borde: #26304a; --texto: #e7ecf5; --suave: #9aa6c2; --acento: #facc15; --rojo: #dc2626; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100dvh; overflow: hidden; background: var(--bg); color: var(--texto); font: 15px/1.35 Inter, system-ui, sans-serif; display: flex;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  button, input, select { font: inherit; color: inherit; border: 1px solid var(--borde); border-radius: 10px; background: var(--panel2); min-height: 44px; padding: 8px 12px; }
+  select { appearance: none; -webkit-appearance: none; }
+  button { cursor: pointer; font-weight: 700; touch-action: manipulation; }
+  button:active { filter: brightness(1.3); } button:disabled { opacity: .45; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+  .pri { background: var(--acento); color: #111; border: 0; } .rojo { background: var(--rojo); color: #fff; border: 0; }
+  .video { flex: 1; min-width: 0; min-height: 0; position: relative; display: grid; place-items: center; background: #000; }
+  canvas { max-width: 100%; max-height: 100%; display: block; }
+  .estado { position: absolute; right: 10px; bottom: 10px; padding: 5px 11px; border-radius: 99px; background: rgba(0,0,0,.72); font-size: 13px; font-weight: 700; }
+  .estado.vivo { background: var(--rojo); }
+  .aviso { position: absolute; left: 10px; right: 10px; bottom: 52px; margin: auto; width: fit-content; max-width: 92%; background: #7c2d12; padding: 9px 14px; border-radius: 10px; font-weight: 600; text-align: center; }
+  .lado { width: 300px; flex: none; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .cab { display: flex; align-items: center; gap: 8px; } .cab a { color: var(--texto); text-decoration: none; font-size: 22px; padding: 6px 10px; }
+  .cab h1 { margin: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  label { display: grid; gap: 4px; font-size: 13px; color: var(--suave); font-weight: 600; } label > * { color: var(--texto); width: 100%; min-width: 0; }
+  input[type=range] { padding: 0; accent-color: var(--acento); }
+  .caja { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 12px; display: grid; gap: 10px; }
+  .caja p { margin: 0; color: var(--suave); font-size: 13px; } .caja a { color: var(--acento); }
+  .fila { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .punto { min-height: 84px; font-size: 38px; font-weight: 900; line-height: 1; border: 0; font-variant-numeric: tabular-nums; }
+  .punto small { display: block; font-size: 12px; margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #marcador { position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; opacity: 0; pointer-events: none; z-index: -1; }
+  @media (orientation: portrait) { body { flex-direction: column; } .video { flex: none; width: 100%; aspect-ratio: 16/9; } .lado { width: 100%; flex: 1; } }
+</style>
+</head>
+<body>
+<iframe id="marcador" title="Marcador" aria-hidden="true" tabindex="-1"></iframe>
+<div class="video">
+  <canvas id="lienzo" width="1280" height="720"></canvas>
+  <div class="aviso" id="aviso" role="alert" hidden></div>
+  <div class="estado" id="estado" role="status">Sin emitir</div>
+</div>
+<div class="lado">
+  <div class="cab"><a href="/" aria-label="Volver al panel">←</a><h1 id="nombre">Emitir</h1></div>
+
+  <section id="ajustes" style="display:contents">
+    <div class="caja" id="youtube"></div>
+    <label id="cTitulo">Título del directo<input id="titulo" maxlength="100"></label>
+    <div class="fila">
+      <label id="cPrivacidad">Visibilidad<select id="privacidad"><option value="public">Público</option><option value="unlisted">Oculto</option><option value="private">Privado</option></select></label>
+      <label>Calidad<select id="calidad"><option value="720">720p</option><option value="1080">1080p</option></select></label>
+    </div>
+    <button class="rojo" id="empezar" disabled>● Empezar directo</button>
+  </section>
+
+  <section id="vivo" style="display:contents" hidden>
+    <a id="enlace" target="_blank" rel="noopener" style="color:var(--acento)" hidden>Ver en YouTube</a>
+    <button class="rojo" id="parar">■ Terminar directo</button>
+  </section>
+
+  <div class="fila" id="puntos"></div>
+  <div class="fila" id="tiempos"></div>
+  <button data-t="deshacer">↶ Deshacer</button>
+
+  <label>Cámara<select id="camara"></select></label>
+  <label id="cZoom" hidden>Zoom<input type="range" id="zoom"></label>
+  <button id="micro" aria-pressed="false">🎙️ Micrófono activado</button>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const id = idMarcador();
+const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const lienzo = $('#lienzo'), ctx = lienzo.getContext('2d', { alpha: false });
+const api = async (url, metodo = 'GET', cuerpo) => {
+  const r = await fetch(url, { method: metodo, headers: { 'Content-Type': 'application/json' }, body: cuerpo && JSON.stringify(cuerpo) });
+  if (r.status === 401) { location.href = '/?next=' + location.pathname; throw new Error('Inicia sesión'); }
+  const d = await r.json();
+  if (!r.ok) throw Object.assign(new Error(d.error), { codigo: r.status });
+  return d;
+};
+const avisar = (t) => { $('#aviso').textContent = t || ''; $('#aviso').hidden = !t; };
+
+// ---------- Marcador dentro del vídeo ----------
+// Se usa el overlay de siempre: su HTML se convierte en imagen cada vez que cambia y se pinta sobre la cámara.
+const W = 1920, H = 1080;
+const nuevaCapa = () => Object.assign(document.createElement('canvas'), { width: W, height: H });
+let capa = nuevaCapa(), anterior = nuevaCapa(), cambio = 0, claveCapa = '', svgPrevio = '', pendiente = null, haciendo = false, ultimaFoto = 0;
+const cacheUrl = new Map();
+const incrustar = (url) => {
+  if (!cacheUrl.has(url)) {
+    const t = fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.blob(); }).then((b) => new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); }));
+    t.catch(() => cacheUrl.delete(url)); // si falla la red, se reintenta en la siguiente foto
+    cacheUrl.set(url, t);
+  }
+  return cacheUrl.get(url);
+};
+const fuentes = new Map();
+async function cssFuente(href) {
+  if (fuentes.has(href)) return fuentes.get(href);
+  try {
+    const css = await (await fetch(href)).text();
+    const latinas = (css.match(/@font-face\s*{[^}]+}/g) || []).filter((b) => !b.includes('unicode-range') || b.includes('U+0000-00FF'));
+    const r = (await Promise.all(latinas.map(async (b) => { const u = /url\(([^)]+)\)/.exec(b)[1]; return b.replace(u, await incrustar(u)); }))).join('');
+    fuentes.set(href, r);
+    return r;
+  } catch { return ''; }
+}
+
+async function foto() {
+  pendiente = null;
+  if (haciendo) return programar();
+  haciendo = true;
+  try {
+    const doc = $('#marcador').contentDocument, wrap = doc.getElementById('wrap'), ds = doc.getElementById('ds'), partes = [];
+    const visible = !wrap.classList.contains('oculto'), descanso = ds.classList.contains('on');
+    const activa = [...ds.querySelectorAll('.sp')].findIndex((x) => x.classList.contains('act'));
+    for (const el of [descanso && ds, visible && wrap].filter(Boolean)) {
+      const c = el.cloneNode(true);
+      c.querySelectorAll('.sp:not(.act)').forEach((x) => x.remove());
+      await Promise.all([...c.querySelectorAll('img')].map(async (i) => { i.src = await incrustar(i.getAttribute('src')); }));
+      for (const x of c.querySelectorAll('[style*="url("]')) {
+        const u = /url\("?([^")]+)"?\)/.exec(x.style.backgroundImage)?.[1];
+        if (u) x.style.backgroundImage = `url("${await incrustar(u)}")`;
+      }
+      partes.push(new XMLSerializer().serializeToString(c));
+    }
+    const letras = (await Promise.all([...doc.querySelectorAll('link[data-fuente]')].map((l) => cssFuente(l.href)))).join('');
+    const css = doc.querySelector('style').textContent.replace(/position: fixed/g, 'position: absolute');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject width="${W}" height="${H}"><div xmlns="http://www.w3.org/1999/xhtml" style="${esc(doc.documentElement.style.cssText)};position:relative;width:${W}px;height:${H}px;overflow:hidden"><style>${(letras + css).replace(/&/g, '&amp;').replace(/</g, '&lt;')} *,*::before,*::after{animation:none!important;transition:none!important}</style>${partes.join('')}</div></foreignObject></svg>`;
+    if (svg === svgPrevio) return;
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    await img.decode();
+    const clave = [visible, descanso, activa, doc.getElementById('banner').classList.contains('on')].join();
+    const x = anterior.getContext('2d');
+    x.clearRect(0, 0, W, H);
+    x.drawImage(img, 0, 0);
+    // Safari a veces pinta los logos y las letras un poco después de dar la imagen por cargada
+    if (SAFARI) { await esperar(120); x.clearRect(0, 0, W, H); x.drawImage(img, 0, 0); }
+    [capa, anterior] = [anterior, capa];
+    if (clave !== claveCapa) cambio = performance.now(); // fundido solo al entrar, salir o cambiar de sponsors
+    claveCapa = clave;
+    svgPrevio = svg;
+  } catch (e) { console.warn('Marcador:', e); setTimeout(programar, 1500); } finally { haciendo = false; ultimaFoto = performance.now(); }
+}
+const SAFARI = /^((?!chrome|android|crios).)*safari/i.test(navigator.userAgent) || /iphone|ipad/i.test(navigator.userAgent);
+// En los descansos la barra de tiempo se mueve sin parar: con una foto por segundo sobra
+function programar() {
+  if (pendiente) return;
+  const ds = $('#marcador').contentDocument?.getElementById('ds');
+  const lento = ds?.classList.contains('on') && claveCapa.split(',')[1] === 'true';
+  pendiente = setTimeout(foto, lento ? Math.max(60, 1000 - (performance.now() - ultimaFoto)) : 60);
+}
+$('#marcador').addEventListener('load', () => {
+  const doc = $('#marcador').contentDocument;
+  if (!doc?.getElementById('wrap')) return;
+  new MutationObserver(programar).observe(doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  programar();
+});
+$('#marcador').src = `/m/${id}?video`;
+
+// ---------- Cámara y micrófono ----------
+const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
+let camara = null, micro = null, mudo = false;
+const audio = new (window.AudioContext || window.webkitAudioContext)();
+const mezcla = audio.createMediaStreamDestination();
+// La grabadora usa siempre esta mezcla: así cambiar de cámara o quedarse sin micrófono no corta la emisión
+const silencio = audio.createConstantSource(); silencio.offset.value = 0; silencio.connect(mezcla); silencio.start();
+
+async function abrirCamara(deviceId) {
+  camara?.getTracks().forEach((t) => t.stop());
+  if (!navigator.mediaDevices) throw new Error('La cámara necesita una página con HTTPS');
+  camara = await navigator.mediaDevices.getUserMedia({ video: {
+    ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'environment' }), width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } } });
+  video.srcObject = camara;
+  await video.play();
+  const pista = camara.getVideoTracks()[0], z = pista.getCapabilities?.().zoom;
+  pista.onended = () => avisar('La cámara se ha detenido. Vuelve a elegirla en la lista.');
+  $('#cZoom').hidden = !z;
+  if (z) Object.assign($('#zoom'), { min: z.min, max: z.max, step: z.step || 0.1, value: pista.getSettings().zoom || z.min });
+  const lista = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+  $('#camara').innerHTML = lista.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Cámara ' + (i + 1))}</option>`).join('');
+  $('#camara').value = pista.getSettings().deviceId;
+}
+async function abrirMicro() {
+  micro = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
+  micro.getAudioTracks()[0].enabled = !mudo;
+  audio.createMediaStreamSource(micro).connect(mezcla);
+}
+$('#camara').onchange = (e) => abrirCamara(e.target.value).then(() => avisar(), (x) => avisar('No se puede abrir la cámara: ' + x.message));
+$('#zoom').oninput = (e) => camara.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: +e.target.value }] }).catch(() => {});
+$('#micro').onclick = () => {
+  mudo = !mudo;
+  micro?.getAudioTracks().forEach((t) => (t.enabled = !mudo));
+  $('#micro').textContent = mudo ? '🔇 Micrófono silenciado' : '🎙️ Micrófono activado';
+  $('#micro').setAttribute('aria-pressed', mudo);
+};
+
+function pintar() {
+  requestAnimationFrame(pintar);
+  const w = lienzo.width, h = lienzo.height, vw = video.videoWidth, vh = video.videoHeight;
+  if (vw) {
+    const k = Math.max(w / vw, h / vh);
+    ctx.drawImage(video, (w - vw * k) / 2, (h - vh * k) / 2, vw * k, vh * k);
+  } else { ctx.fillStyle = '#111827'; ctx.fillRect(0, 0, w, h); }
+  const t = Math.min(1, (performance.now() - cambio) / 350);
+  if (t < 1) { ctx.globalAlpha = 1 - t; ctx.drawImage(anterior, 0, 0, w, h); }
+  ctx.globalAlpha = t;
+  ctx.drawImage(capa, 0, 0, w, h);
+  ctx.globalAlpha = 1;
+}
+pintar();
+
+// ---------- Envío ----------
+const FORMATOS = ['video/webm;codecs=h264,opus', 'video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus'];
+let emitiendo = false, grabadora = null, sesion = null, cola = [], n = 0, inicio = 0, vuelta = 0;
+
+async function arrancar() {
+  const v = ++vuelta;
+  if (grabadora && grabadora.state !== 'inactive') { grabadora.ondataavailable = null; grabadora.stop(); }
+  const calidad = +$('#calidad').value;
+  const d = await api('/api/emision/empezar', 'POST', { titulo: $('#titulo').value, privacidad: $('#privacidad').value, calidad });
+  if (v !== vuelta) return;
+  sesion = d.sesion; cola = []; n = 0;
+  if (d.enlace) { $('#enlace').href = d.enlace; $('#enlace').hidden = false; }
+  const flujo = new MediaStream([...lienzo.captureStream(30).getVideoTracks(), ...mezcla.stream.getAudioTracks()]);
+  grabadora = new MediaRecorder(flujo, { mimeType: FORMATOS.find((f) => MediaRecorder.isTypeSupported(f)), videoBitsPerSecond: calidad === 1080 ? 7e6 : 4e6, audioBitsPerSecond: 128000 });
+  grabadora.ondataavailable = (e) => e.data.size && cola.push(e.data);
+  grabadora.onerror = () => rearrancar('El móvil ha dejado de grabar');
+  grabadora.start(1000);
+  enviar(v);
+}
+async function rearrancar(motivo) {
+  const v = ++vuelta;
+  for (let i = 0; emitiendo && v === vuelta; i++) {
+    avisar(`${motivo}. Reconectando…`);
+    await esperar(Math.min(10000, 1500 * (i + 1)));
+    if (!emitiendo || v !== vuelta) return;
+    try { return await arrancar(); } catch (e) { motivo = e.message; if (v !== vuelta - 1) return; vuelta = v; }
+  }
+}
+async function enviar(v) {
+  while (emitiendo && v === vuelta) {
+    if (cola.length > 45) return rearrancar('La conexión no daba abasto'); // demasiado retraso: se salta al directo
+    if (!cola.length) { await esperar(100); continue; }
+    try {
+      const r = await fetch(`/api/emision/trozo?sesion=${sesion}&n=${n}`, { method: 'POST', body: cola[0], signal: AbortSignal.timeout(30000) });
+      if (v !== vuelta) return;
+      const d = await r.json();
+      if (r.status === 401) return avisar('La sesión ha caducado. Entra otra vez en el panel.');
+      if (r.status === 409 || r.status === 410) return rearrancar(d.error);
+      if (!r.ok) throw new Error(d.error);
+      cola.shift(); n++;
+      const s = Math.floor((Date.now() - inicio) / 1000), dos = (x) => String(x).padStart(2, '0');
+      $('#estado').textContent = d.emitiendo ? `EN DIRECTO ${dos(Math.floor(s / 3600))}:${dos(Math.floor(s / 60) % 60)}:${dos(s % 60)}` : 'Conectando con YouTube…';
+      $('#estado').classList.toggle('vivo', !!d.emitiendo);
+      avisar(cola.length > 8 ? `Conexión lenta: ${cola.length} s de retraso. Prueba con 720p.` : '');
+    } catch { if (v === vuelta) { avisar('Sin conexión. El vídeo se guarda y se enviará al volver.'); await esperar(1000); } }
+  }
+}
+function vista() {
+  $('#ajustes').hidden = emitiendo; $('#vivo').hidden = !emitiendo;
+  if (!emitiendo) { $('#estado').textContent = 'Sin emitir'; $('#estado').classList.remove('vivo'); $('#enlace').hidden = true; }
+}
+$('#empezar').onclick = async () => {
+  if (!window.MediaRecorder) return avisar('Este navegador no puede emitir. Actualízalo o usa Chrome.');
+  $('#empezar').disabled = true; avisar();
+  await audio.resume();
+  const alto = +$('#calidad').value;
+  lienzo.height = alto; lienzo.width = alto * 16 / 9;
+  $('#estado').textContent = 'Preparando…';
+  emitiendo = true; inicio = Date.now();
+  try { await arrancar(); } catch (e) { emitiendo = false; vuelta++; avisar(e.message); }
+  vista(); $('#empezar').disabled = false;
+};
+$('#parar').onclick = async () => {
+  if (!confirm('¿Terminar el directo?')) return;
+  $('#parar').disabled = true;
+  if (grabadora?.state === 'recording') { const fin = new Promise((ok) => (grabadora.onstop = ok)); grabadora.stop(); await fin; }
+  for (let i = 0; cola.length && i < 50; i++) await esperar(100);
+  emitiendo = false; vuelta++;
+  try { await api('/api/emision/parar', 'POST'); avisar(); } catch (e) { avisar(e.message); }
+  $('#parar').disabled = false; vista(); cargarYoutube();
+};
+addEventListener('beforeunload', (e) => { if (emitiendo) e.preventDefault(); });
+let bloqueo;
+const encendida = async () => { try { bloqueo = await navigator.wakeLock?.request('screen'); } catch {} };
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  encendida(); audio.resume(); video.play().catch(() => {});
+  if (camara?.getVideoTracks()[0].readyState === 'ended') abrirCamara($('#camara').value).catch((x) => avisar(x.message));
+  if (emitiendo) avisar('Mientras emites no salgas de esta página: el vídeo se congela.');
+});
+
+// ---------- Cuenta de YouTube ----------
+async function cargarYoutube() {
+  const y = await api('/api/emision');
+  const caja = $('#youtube');
+  $('#cTitulo').hidden = $('#cPrivacidad').hidden = !y.conectado;
+  if (y.conectado) {
+    caja.innerHTML = `<b>▶ ${esc(y.canal)}</b>${y.abierto ? '<p>Hay un directo sin terminar: si empiezas, sigues en él.</p><button id="cerrar">Terminar ese directo</button>' : ''}<button id="desconectar">Desconectar</button>`;
+  } else {
+    caja.innerHTML = (y.configurado ? '<button class="pri" id="conectar">Conectar con YouTube</button>' : '')
+      + (y.tieneClave ? '<p>Clave de emisión guardada ✓ El título y la visibilidad se ponen en <a href="https://studio.youtube.com/" target="_blank" rel="noopener">YouTube Studio</a>.</p><button id="quitarClave">Quitar clave</button>'
+        : `<label>${y.configurado ? 'O usa' : 'Pega'} tu clave de emisión<input id="clave" type="password" autocomplete="off"></label><p>Está en <a href="https://studio.youtube.com/" target="_blank" rel="noopener">YouTube Studio</a> → Crear → Emitir en directo.</p><button id="guardarClave">Guardar clave</button>`);
+  }
+  $('#empezar').disabled = !(y.conectado || y.tieneClave);
+  $('#empezar').textContent = y.abierto ? '● Continuar directo' : '● Empezar directo';
+}
+$('#youtube').onclick = async (e) => {
+  const b = e.target.id;
+  try {
+    if (b === 'conectar') location.href = '/api/youtube/conectar?volver=' + location.pathname;
+    else if (b === 'desconectar' && confirm('¿Desconectar YouTube?')) await api('/api/youtube/desconectar', 'POST');
+    else if (b === 'cerrar' && confirm('¿Terminar el directo abierto?')) await api('/api/emision/parar', 'POST');
+    else if (b === 'guardarClave') await api('/api/youtube/clave', 'PUT', { clave: $('#clave').value.trim() });
+    else if (b === 'quitarClave') await api('/api/youtube/clave', 'PUT', { clave: '' });
+    else return;
+    if (b !== 'conectar') { avisar(); await cargarYoutube(); }
+  } catch (x) { avisar(x.message); }
+};
+
+// ---------- Puntos ----------
+function pintarPuntos({ config, estado: est }) {
+  const c = mezclar(DEFECTO, config), orden = est.lados ? [1, 0] : [0, 1];
+  $('#puntos').innerHTML = orden.map((i) => `<button class="punto" data-t="punto" data-e="${i}" style="background:${c.equipos[i].color};color:${c.equipos[i].texto}" ${est.terminado ? 'disabled' : ''} aria-label="Punto para ${esc(c.equipos[i].nombre)}"><small>${esc(c.equipos[i].nombre)}</small>${est.puntos[i]}</button>`).join('');
+  $('#tiempos').innerHTML = est.descanso && !(est.descanso.fin && est.descanso.fin < Date.now()) ? '<button data-t="finDescanso" style="grid-column:1/-1">✕ Quitar pantalla de descanso</button>'
+    : orden.map((i) => `<button data-t="tiempo" data-e="${i}">⏱ Tiempo ${est.tiempos[i]}/2</button>`).join('');
+}
+document.body.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-t]');
+  if (b) api(`/api/marcadores/${id}/accion`, 'POST', { tipo: b.dataset.t, equipo: b.dataset.e === undefined ? undefined : +b.dataset.e }).catch((x) => avisar(x.message));
+});
+let relojTiempos;
+function conectar() {
+  const es = new EventSource(`/api/marcadores/${id}/stream`);
+  es.onmessage = (e) => {
+    const d = JSON.parse(e.data);
+    pintarPuntos(d);
+    clearTimeout(relojTiempos);
+    if (d.estado.descanso?.fin) relojTiempos = setTimeout(() => pintarPuntos(d), d.estado.descanso.fin - d.ahora + 300);
+  };
+  es.onerror = () => { es.close(); setTimeout(conectar, 1500); };
+}
+
+(async () => {
+  const m = await api('/api/marcadores/' + id);
+  $('#nombre').textContent = m.nombre;
+  $('#titulo').value = [m.config.equipos.map((q) => q.nombre).join(' vs '), m.config.titulo, m.config.subtitulo].filter(Boolean).join(' · ').slice(0, 100);
+  conectar(); encendida();
+  await cargarYoutube();
+  try { await abrirCamara(); } catch (e) { return avisar('No se puede usar la cámara: ' + e.message); }
+  try { await abrirMicro(); } catch { avisar('Sin permiso de micrófono: se emitirá sin sonido.'); }
+})().catch((e) => avisar(e.message));
+</script>
+</body>
+</html>

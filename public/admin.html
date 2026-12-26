@@ -489,6 +489,7 @@ async function cargar() {
       <div class="acc">
         ${es ? '' : `<button class="ok full" data-a="activar" data-id="${m.id}">Activar en el enlace fijo</button>`}
         <a class="full" href="/control/${m.id}" style="display:contents"><button class="pri full">🎮 Control del partido</button></a>
+        <a href="/emitir/${m.id}" style="display:contents"><button class="full">📡 Emitir en YouTube</button></a>
         <button data-a="editar" data-id="${m.id}">✏️ Editar</button>
         <button data-a="copiar" data-id="${m.id}">🔗 Copiar link</button>
         <button data-a="duplicar" data-id="${m.id}">⧉ Duplicar</button>

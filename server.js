@@ -106,6 +106,8 @@ function guardar() {
   fs.renameSync(DB + '.tmp', DB);
 }
 
+const emision = require('./emision')(DIR_DATOS);
+
 const ficheroSecreto = path.join(DIR_DATOS, 'secreto');
 if (!fs.existsSync(ficheroSecreto)) fs.writeFileSync(ficheroSecreto, crypto.randomBytes(32).toString('hex'));
 const TOKEN = crypto.createHmac('sha256', fs.readFileSync(ficheroSecreto, 'utf8')).update(CLAVE).digest('hex');
@@ -134,6 +136,12 @@ const leerCuerpo = (req) => new Promise((ok, mal) => {
   req.on('data', (c) => { t += c; if (t.length > 8e6) { mal(new Error('demasiado grande')); req.destroy(); } });
   req.on('end', () => { try { ok(t ? JSON.parse(t) : {}); } catch (e) { mal(e); } });
 });
+const leerBinario = async (req) => {
+  const partes = [];
+  let total = 0;
+  for await (const c of req) { total += c.length; if (total > 2e7) throw new Error('demasiado grande'); partes.push(c); }
+  return Buffer.concat(partes);
+};
 const enviarHtml = (res, f) => {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
   fs.createReadStream(path.join(PUBLICO, f)).pipe(res);
@@ -154,6 +162,7 @@ async function manejar(req, res) {
   if (req.method === 'GET') {
     if (p === '/') return enviarHtml(res, 'admin.html');
     if (/^\/control\/[\w-]+$/.test(p)) return enviarHtml(res, 'control.html');
+    if (/^\/emitir\/[\w-]+$/.test(p)) return enviarHtml(res, 'emitir.html');
     if (/^\/m\/[\w-]+$/.test(p) || p === '/preview' || p === '/live') return enviarHtml(res, 'overlay.html');
     if ((m = /^\/img\/([a-f0-9]{40}\.(png|jpg|webp))$/.exec(p))) {
       const f = path.join(DIR_IMG, m[1]);
@@ -196,6 +205,27 @@ async function manejar(req, res) {
   if (!p.startsWith('/api/')) return json(res, 404, { error: 'No encontrado' });
   if (p === '/api/sesion') return json(res, 200, { ok: autenticado(req) });
   if (!autenticado(req)) return json(res, 401, { error: 'No autorizado' });
+
+  if (p === '/api/emision' && req.method === 'GET') return json(res, 200, emision.estado());
+  if (p === '/api/emision/empezar' && req.method === 'POST') return json(res, 200, await emision.empezar(await leerCuerpo(req)));
+  if (p === '/api/emision/parar' && req.method === 'POST') { await emision.parar(); return json(res, 200, { ok: true }); }
+  if (p === '/api/emision/trozo' && req.method === 'POST') {
+    const { codigo, ...r } = await emision.trozo(url.searchParams.get('sesion'), Number(url.searchParams.get('n')), await leerBinario(req));
+    return json(res, codigo, r);
+  }
+  if (p === '/api/youtube/clave' && req.method === 'PUT') { emision.guardarClave((await leerCuerpo(req)).clave); return json(res, 200, emision.estado()); }
+  if (p === '/api/youtube/desconectar' && req.method === 'POST') { emision.desconectar(); return json(res, 200, emision.estado()); }
+  if (p === '/api/youtube/conectar' && req.method === 'GET') {
+    if (!emision.estado().configurado) return json(res, 400, { error: 'Faltan GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en el servidor' });
+    const origen = `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${req.headers.host}`;
+    const volver = url.searchParams.get('volver') || '';
+    res.writeHead(302, { Location: emision.urlConexion(origen, /^\/emitir\/[\w-]+$/.test(volver) ? volver : '/') });
+    return res.end();
+  }
+  if (p === '/api/youtube/vuelta' && req.method === 'GET') {
+    res.writeHead(302, { Location: await emision.completarConexion(url.searchParams) });
+    return res.end();
+  }
 
   if (p === '/api/subir' && req.method === 'POST') {
     const { imagen } = await leerCuerpo(req);
