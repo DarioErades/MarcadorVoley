@@ -82,6 +82,7 @@
   @media (orientation: landscape) and (max-height: 500px) {
     header { display: none; }
     .prev { max-height: 90px; }
+    .prev:has(~ #vinculo:not([hidden])) { max-height: 56px; }
     body.pantalla .app, .app { padding-top: 8px; }
     .centro-cab { display: flex !important; }
   }
@@ -110,6 +111,7 @@
     <div class="centro-cab"><a href="/">←</a><span class="nombre"></span><span class="estadoActivo"></span><button class="btnPantalla" title="Pantalla completa"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
     <div class="prev"><iframe id="iframe"></iframe></div>
     <div class="info" id="info"></div>
+    <div class="info" id="vinculo" hidden>📊 Lo lleva la app de estadísticas</div>
     <button class="dsbar" id="dsBar" data-t="finDescanso" hidden></button>
     <div class="dsaj" id="dsAj" hidden>
       <button data-t="ajustarDescanso" data-s="-30">−30s</button><button data-t="ajustarDescanso" data-s="-10">−10s</button>
@@ -236,7 +238,7 @@ async function estadoActivo() {
 function conectar() {
   const es = new EventSource(`/api/marcadores/${id}/stream`);
   es.onopen = () => ($('#conexion').hidden = true);
-  es.onmessage = (e) => { const d = JSON.parse(e.data); comprobarVersion(d.version); if (d.ahora) desfase = d.ahora - Date.now(); cfg = d.config; est = d.estado; pintar(); relojDescanso(); };
+  es.onmessage = (e) => { const d = JSON.parse(e.data); comprobarVersion(d.version); if (d.ahora) desfase = d.ahora - Date.now(); cfg = d.config; est = d.estado; $('#vinculo').hidden = !(d.ahora - d.vinculo < 3 * 3600e3); pintar(); relojDescanso(); };
   es.onerror = () => { $('#conexion').hidden = false; es.close(); setTimeout(conectar, 1500); };
 }
 estadoActivo();

@@ -190,6 +190,17 @@
       <div class="niveles" id="niveles"></div>
     </section>
 
+    <section class="patros">
+      <h2>App de estadísticas</h2>
+      <p class="nota">Vincula VolleyStats y llevará sola los puntos, los sets y los tiempos. En los ajustes del partido de la app, escribe esta dirección y este código, y elige el marcador.</p>
+      <div class="obs">
+        <div class="t"><b>Dirección</b><code id="vinDireccion"></code></div>
+        <div class="t"><b>Código</b><code id="vinCodigo">…</code></div>
+        <button class="pri" id="vinCopiar">Copiar código</button>
+        <button id="vinCambiar">Cambiar código</button>
+      </div>
+    </section>
+
     <details class="ayuda">
       <summary>❔ Ayuda · enlaces para OBS / Streamlabs</summary>
     <div class="obs">
@@ -438,11 +449,11 @@ const toast = (t, color = 'var(--ok)') => {
   const el = $('#toast'); el.textContent = t; el.style.background = color; el.classList.remove('oculto');
   clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add('oculto'), 1800);
 };
-const copiar = async (t) => {
+const copiar = async (t, aviso = 'Enlace copiado') => {
   try { await navigator.clipboard.writeText(t); } catch {
     const i = document.createElement('textarea'); i.value = t; document.body.append(i); i.select(); document.execCommand('copy'); i.remove();
   }
-  toast('Enlace copiado');
+  toast(aviso);
 };
 function mostrar(v) { ['login', 'panel', 'editor'].forEach((x) => $('#' + x).classList.toggle('oculto', x !== v && !(v === 'editor' && x === 'panel'))); }
 
@@ -847,12 +858,26 @@ $('#guardarPatros').onclick = async () => {
   } catch (e) { toast(e.message, 'var(--peligro)'); }
 };
 
+// ---------- App de estadísticas ----------
+async function cargarCodigo(method = 'GET') {
+  const { codigo } = await api('/api/vinculo/codigo', { method });
+  $('#vinCodigo').textContent = codigo.replace(/(.{5})(?=.)/g, '$1-');
+}
+$('#vinDireccion').textContent = location.origin;
+$('#vinCopiar').onclick = () => copiar($('#vinCodigo').textContent, 'Código copiado');
+$('#vinCambiar').onclick = async () => {
+  if (!confirm('¿Cambiar el código? Las apps vinculadas dejarán de llevar el marcador hasta que escribas el nuevo.')) return;
+  await cargarCodigo('POST');
+  toast('Código cambiado');
+};
+
 async function iniciar() {
   const { ok } = await api('/api/sesion');
   if (!ok) return mostrar('login');
   mostrar('panel');
   cargar();
   cargarPatros();
+  cargarCodigo();
 }
 iniciar();
 </script>
