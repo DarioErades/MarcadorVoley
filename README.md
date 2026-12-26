@@ -19,6 +19,7 @@
 - **Emite a YouTube desde el navegador del móvil**, con el marcador y los descansos ya dentro del vídeo.
 - **Se maneja desde el móvil**: un toque por punto, con deshacer, saque, tiempos muertos y cambio de lado.
 - **Conoce las reglas**: cierra los sets por diferencia de dos, detecta el tie-break y avisa de set point y match point.
+- **Se vincula con [VolleyStats](https://github.com/DarioErades/Volleystats)**: la app de estadísticas lleva los puntos, los sets y los tiempos.
 - **Se actualiza al instante** en todas las pantallas conectadas.
 - **Pantalla de descanso automática** en tiempos muertos y entre sets, con cuenta atrás, últimos puntos y patrocinadores.
 - **Totalmente personalizable**: plantillas, colores, tipografías, logos, animaciones y reglas del partido.
@@ -142,6 +143,39 @@ Google avisará de que la aplicación no está verificada: es la tuya, así que 
 
 </details>
 
+## 📊 Llevarlo desde la app de estadísticas
+
+En el panel, **App de estadísticas** muestra una dirección y un código. Con ellos, la app ve la lista de marcadores y lleva el resultado del que elijas. El código no da acceso al resto del panel y se puede cambiar cuando quieras.
+
+<details>
+<summary><b>API de vinculación</b></summary>
+
+Todas las peticiones llevan `Authorization: Bearer <código>` y admiten CORS.
+
+| Petición | Para qué sirve |
+|---|---|
+| `GET /api/vinculo/marcadores` | Lista de marcadores con sus equipos, reglas y resultado |
+| `PUT /api/vinculo/marcadores/<id>/estado` | Envía el partido completo, tal como va ahora |
+
+```json
+{
+  "puntos": [12, 10],
+  "sets": [[25, 20]],
+  "saque": 0,
+  "tiempos": [1, 0],
+  "tiempoEnCurso": 0,
+  "reglas": { "mejorDe": 5, "puntosSet": 25, "puntosTie": 15 }
+}
+```
+
+- Los equipos son `0` y `1`, en el orden del marcador. Solo `puntos` y `sets` son obligatorios.
+- `sets` lleva los sets terminados; `puntos` y `tiempos`, los del set en juego.
+- `tiempoEnCurso` es el equipo que ha pedido tiempo si aún no se ha jugado otro punto; si no, `null`.
+- Se envía el estado y no acciones: repetir un envío no cambia nada, y para deshacer basta con enviar el estado anterior.
+- El marcador cierra el set en cuanto se gana, sin esperar a que la app lo confirme.
+
+</details>
+
 ## 🎥 Usarlo en OBS o Streamlabs
 
 1. En el panel, crea un marcador y pulsa **Activar en el enlace fijo**.
@@ -171,6 +205,7 @@ Google avisará de que la aplicación no está verificada: es la tuya, así que 
 flowchart LR
     M["📱 Control"] -->|puntos y acciones| S["Servidor Node.js"]
     P["🛠️ Panel"] -->|diseño y equipos| S
+    V["📊 VolleyStats"] -->|estado del partido| S
     S -->|en vivo, por SSE| O["🎥 OBS / Streamlabs"]
     S -->|en vivo, por SSE| M
     C["📷 Emitir"] -->|vídeo con marcador| S
