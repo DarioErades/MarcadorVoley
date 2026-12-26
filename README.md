@@ -2,13 +2,13 @@
 
 # 🏐 Marcador Voley
 
-**Marcador de voleibol en directo para OBS y Streamlabs, controlado desde el móvil.**
+**Marcador de voleibol en directo. Emite a YouTube desde el móvil, sin apps, o úsalo en OBS y Streamlabs.**
 
 ![Node.js](https://img.shields.io/badge/Node.js-18+-339933?logo=nodedotjs&logoColor=white)
 ![Sin dependencias](https://img.shields.io/badge/dependencias-0-facc15)
 ![Docker](https://img.shields.io/badge/Docker-listo-2496ED?logo=docker&logoColor=white)
 
-[Ver en producción](https://marcador.darioerades.es) · [Empezar](#-empezar) · [Usarlo en OBS](#-usarlo-en-obs-o-streamlabs)
+[Ver en producción](https://marcador.darioerades.es) · [Empezar](#-empezar) · [Emitir en YouTube](#-emitir-en-youtube-desde-el-móvil) · [Usarlo en OBS](#-usarlo-en-obs-o-streamlabs)
 
 <img src="docs/emision.jpg" alt="Marcador superpuesto en la emisión de un partido" width="850">
 
@@ -16,6 +16,7 @@
 
 ## ✨ Qué hace
 
+- **Emite a YouTube desde el navegador del móvil**, con el marcador y los descansos ya dentro del vídeo.
 - **Se maneja desde el móvil**: un toque por punto, con deshacer, saque, tiempos muertos y cambio de lado.
 - **Conoce las reglas**: cierra los sets por diferencia de dos, detecta el tie-break y avisa de set point y match point.
 - **Se actualiza al instante** en todas las pantallas conectadas.
@@ -75,7 +76,7 @@ docker compose up -d --build
 
 Abre <http://localhost:3000>.
 
-**Con Node.js 18 o superior** (no hay que instalar nada más)
+**Con Node.js 18 o superior** (para emitir a YouTube hace falta también `ffmpeg`)
 
 ```bash
 PASSWORD=tu-clave npm start
@@ -88,6 +89,7 @@ Abre <http://localhost:3470>.
 | Variable | Para qué sirve | Por defecto |
 |---|---|---|
 | `PASSWORD` | Contraseña del panel | **obligatoria** |
+| `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` | Conectar la cuenta de YouTube | sin definir |
 | `PORT` | Puerto del servidor | `3470` (`3000` en Docker) |
 | `DATA_DIR` | Carpeta donde se guardan los datos | `./data` |
 
@@ -104,6 +106,39 @@ COMPOSE_FILE=docker-compose.traefik.yml
 ```
 
 Y arranca con `docker compose up -d --build`.
+
+</details>
+
+## 📡 Emitir en YouTube desde el móvil
+
+1. En el panel, pulsa **Emitir en YouTube** en el partido y da permiso a la cámara y al micrófono.
+2. Conecta tu cuenta de YouTube o pega tu clave de emisión.
+3. Pon el móvil en horizontal y pulsa **Empezar directo**.
+
+<div align="center">
+<img src="docs/emitir.png" alt="Emisión en directo a YouTube desde el móvil" width="760">
+</div>
+
+Los puntos se suman desde la misma pantalla o, para no tocar el móvil que graba, desde otro con **Control del partido**.
+
+> [!IMPORTANT]
+> - La cámara solo funciona con **HTTPS** (o en `localhost`).
+> - Mientras emites no salgas de la página ni bloquees el móvil: el vídeo se congela.
+> - Tu canal debe tener [activadas las emisiones en directo](https://www.youtube.com/features). La primera vez puede tardar 24 horas.
+> - Cada servidor admite una emisión a la vez.
+> - La cinta de texto inferior sale quieta en este modo.
+
+<details>
+<summary><b>Activar el botón «Conectar con YouTube»</b></summary>
+
+Sin esto puedes emitir con la clave. Conectando la cuenta, el directo se crea y se termina solo, con su título y visibilidad.
+
+1. En [Google Cloud](https://console.cloud.google.com/), crea un proyecto y activa **YouTube Data API v3**.
+2. Configura la pantalla de consentimiento como **externa** y publícala. En modo de prueba, la conexión caduca a los 7 días.
+3. Crea un ID de cliente OAuth de tipo **aplicación web** con esta URI de redirección: `https://TU-DOMINIO/api/youtube/vuelta`
+4. Añade a `.env` los valores `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`, y reinicia.
+
+Google avisará de que la aplicación no está verificada: es la tuya, así que puedes continuar.
 
 </details>
 
@@ -138,15 +173,19 @@ flowchart LR
     P["🛠️ Panel"] -->|diseño y equipos| S
     S -->|en vivo, por SSE| O["🎥 OBS / Streamlabs"]
     S -->|en vivo, por SSE| M
+    C["📷 Emitir"] -->|vídeo con marcador| S
+    S -->|ffmpeg, RTMP| Y["▶️ YouTube"]
     S <--> D[("data/")]
 ```
 
 ```text
 server.js             Reglas, API, sesiones y tiempo real
+emision.js            Envío a YouTube
 test.js               Pruebas de las reglas
 public/
 ├── admin.html        Panel y editor
 ├── control.html      Control del partido
+├── emitir.html       Cámara y emisión a YouTube
 ├── overlay.html      Lo que se ve en la emisión
 └── comun.js          Valores por defecto y utilidades
 ```
